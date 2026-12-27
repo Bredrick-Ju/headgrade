@@ -20,6 +20,7 @@ export interface Page {
   meta: Map<string, string[]>;
   canonicals: string[];
   alternates: { lang: string; href: string }[];
+  refreshUrl?: string;
   icons: string[];
   appleTouchIcons: string[];
   h1s: string[];
