@@ -2,13 +2,13 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { LIMITS, runBatch } from "./batch.js";
-import { load, loadImage, loadSiteFile, LoadError } from "./fetch.js";
+import { load, loadImage, loadMissingPage, loadSiteFile, LoadError } from "./fetch.js";
 import { markdown } from "./markdown.js";
 import { parsePage } from "./parse.js";
 import { firstMeta, preview } from "./preview.js";
 import { painter, report } from "./report.js";
 import { checkBasics } from "./rules/basics.js";
-import { checkCrawlers } from "./rules/crawlers.js";
+import { checkCrawlers, checkSoft404 } from "./rules/crawlers.js";
 import { checkSocial } from "./rules/social.js";
 import { checkStructured } from "./rules/structured.js";
 import { score } from "./score.js";
@@ -27,6 +27,7 @@ Options
   --problems     Show only warnings and failures in text or Markdown
   --min-score N  Exit with code 1 if the score is below N (0 to 100)
   --timeout N    Stop each request after N seconds (default 15, up to 3600)
+  --soft-404     Request a random address to see if missing pages return 404
   --batch        Check pages from standard input, without using the network
   -h, --help     Show this help
   -v, --version  Show the version
@@ -78,6 +79,7 @@ async function main(): Promise<number> {
         problems: { type: "boolean" },
         "min-score": { type: "string" },
         timeout: { type: "string" },
+        "soft-404": { type: "boolean" },
         batch: { type: "boolean" },
       },
     });
@@ -98,6 +100,7 @@ async function main(): Promise<number> {
         positionals.length > 0 ||
         values.json ||
         values.markdown ||
+        values["soft-404"] ||
         values["min-score"] !== undefined ||
         values.timeout !== undefined
       ) {
@@ -141,9 +144,13 @@ async function main(): Promise<number> {
         ? undefined
         : { timeoutMs: Math.max(1, Math.round(timeoutSeconds * 1000)) };
     const source = await load(target, loadOptions);
-    const page = parsePage(source.html);
     const { url } = source;
-    const [image, crawlers] = await Promise.all([
+    if (values["soft-404"] && !url) {
+      process.stderr.write("headgrade: --soft-404 needs a URL, not a file\n");
+      return 2;
+    }
+    const page = parsePage(source.html);
+    const [image, crawlers, soft404] = await Promise.all([
       previewImage(page, source, loadOptions),
       // A local file has no site, so it has no robots.txt to check.
       url
@@ -152,12 +159,16 @@ async function main(): Promise<number> {
             loadSiteFile("llms.txt", url, loadOptions),
           ]).then(([robots, llms]) => checkCrawlers(url, robots, llms))
         : [],
+      url && values["soft-404"]
+        ? loadMissingPage(url, loadOptions).then((missing) => [checkSoft404(missing)])
+        : [],
     ]);
     const findings = [
       ...checkBasics(page, source),
       ...checkSocial(page, image),
       ...checkStructured(page),
       ...crawlers,
+      ...soft404,
     ];
     const points = score(findings);
     const passed = minimum === undefined || points >= minimum;
