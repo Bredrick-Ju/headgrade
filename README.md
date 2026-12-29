@@ -135,6 +135,8 @@ Headgrade reports which AI crawlers robots.txt allows. This never affects the sc
 
 Google-Extended also covers some uses of your content in Gemini answers. It does not affect Google Search.
 
+Headgrade also shows whether robots.txt has the draft AI training signal, a `User-agent: __usage_ai-training` group, and whether it allows or opposes AI training on the page. A `User-agent: *` group does not count. The signal states a preference and does not block crawlers. It is an early [IETF draft](https://datatracker.ietf.org/doc/draft-kelley-aipref-training-preference-signal/) and may change. Google [aims to support a shared control in 2027](https://developers.google.com/search/blog/2026/10/ai-training-control).
+
 Only robots.txt is read. A firewall or CDN can still block a crawler that robots.txt allows. Crawler checks are skipped for local files.
 
 ## Development
