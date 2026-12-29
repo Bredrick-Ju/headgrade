@@ -28,6 +28,14 @@ export interface Page {
   jsonLd: string[];
   /** Count of readable words when the initial HTML looks like an empty app shell. */
   appShellWords?: number;
+  /** Text visitors cannot see, with the element that hides it. */
+  hiddenTexts: HiddenText[];
+}
+
+export interface HiddenText {
+  element: string;
+  line: number;
+  text: string;
 }
 
 export interface Source {
