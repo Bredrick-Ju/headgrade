@@ -15,7 +15,7 @@ npx headgrade https://example.com
 
 Free for noncommercial use. [Commercial use](COMMERCIAL.md) needs a paid license.
 
-You need Node 20.19 or newer. Nothing is sent anywhere except requests to the page you check, its preview image, and its site's robots.txt and llms.txt.
+You need Node 20.19 or newer. Nothing is sent anywhere except requests to the page you check, its preview image, and its site's robots.txt and llms.txt. `--check-firewall` requests the page several more times.
 
 ## Usage
 
@@ -33,6 +33,7 @@ headgrade --min-score 80 https://example.com
 | `--problems` | Show only warnings and failures in text or Markdown. The score still uses all findings. |
 | `--min-score N` | Exit with code 1 if the score is below N |
 | `--timeout N` | Stop each request after N seconds (default 15, up to 3600) |
+| `--check-firewall` | Request the page using AI crawlers' names, to [see if a firewall may block them](#firewall-check). Needs a URL. |
 | `--batch` | Check pages from standard input, [without using the network](#batch-mode) |
 
 Exit code 2 means the page could not be loaded or the command was wrong.
@@ -135,7 +136,24 @@ Headgrade reports which AI crawlers robots.txt allows. This never affects the sc
 
 Google-Extended also covers some uses of your content in Gemini answers. It does not affect Google Search.
 
-Only robots.txt is read. A firewall or CDN can still block a crawler that robots.txt allows. Crawler checks are skipped for local files.
+By default, only robots.txt is read. A firewall or CDN can still block a crawler that robots.txt allows. Crawler checks are skipped for local files.
+
+### Firewall check
+
+With `--check-firewall`, Headgrade requests the page again using the name of each crawler in the table that robots.txt allows, and compares the answers with a normal request. Google-Extended is left out because it has no user agent of its own.
+
+Use it on sites you own or manage. It sends up to 26 extra requests, one at a time with a short pause, and they can appear in the site's logs as AI crawlers.
+
+| Answer to a crawler's name | Result |
+|---|---|
+| The normal page | No block seen |
+| HTTP 401 or 403, each time it is repeated | May be blocked |
+| A much shorter page with another title, each time it is repeated | May get a challenge page |
+| Another error, or no answer | Inconclusive |
+
+If the answers change when repeated, or the site answers HTTP 429, the whole check is inconclusive.
+
+The result is never certain. Headgrade copies only a crawler's name, and some firewalls also check its IP address. The real crawler may get in when this test is refused, or be blocked when this test is not. This check does not affect the score, and `--problems` does not show it. User agents: [OpenAI](https://developers.openai.com/api/docs/bots), [Perplexity](https://docs.perplexity.ai/docs/resources/perplexity-crawlers). Anthropic publishes [its crawlers' names](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler) but not the full text, so Headgrade uses a simple one.
 
 ## Development
 

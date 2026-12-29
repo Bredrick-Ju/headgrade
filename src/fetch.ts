@@ -15,6 +15,7 @@ export class LoadError extends Error {
 export interface LoadOptions {
   timeoutMs?: number;
   maxBytes?: number;
+  userAgent?: string;
 }
 
 const USER_AGENT =
@@ -30,12 +31,12 @@ interface Download {
 async function download(
   url: string,
   accept: string,
-  { timeoutMs = 15_000, maxBytes = 5_000_000 }: LoadOptions,
+  { timeoutMs = 15_000, maxBytes = 5_000_000, userAgent = USER_AGENT }: LoadOptions,
   expected?: { type: RegExp; name: string },
 ): Promise<Download> {
   try {
     const response = await fetch(url, {
-      headers: { "user-agent": USER_AGENT, accept },
+      headers: { "user-agent": userAgent, accept },
       // Covers the body as well as the headers.
       signal: AbortSignal.timeout(timeoutMs),
     });
