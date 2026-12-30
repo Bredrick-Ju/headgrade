@@ -16,6 +16,7 @@ export class LoadError extends Error {
 export interface LoadOptions {
   timeoutMs?: number;
   maxBytes?: number;
+  userAgent?: string;
 }
 
 const USER_AGENT =
@@ -29,20 +30,20 @@ interface Download {
 }
 
 /** Send a request. The time limit covers the body as well as the headers. */
-const request = (url: string, accept: string, timeoutMs: number) =>
+const request = (url: string, accept: string, timeoutMs: number, userAgent = USER_AGENT) =>
   fetch(url, {
-    headers: { "user-agent": USER_AGENT, accept },
+    headers: { "user-agent": userAgent, accept },
     signal: AbortSignal.timeout(timeoutMs),
   });
 
 async function download(
   url: string,
   accept: string,
-  { timeoutMs = 15_000, maxBytes = 5_000_000 }: LoadOptions,
+  { timeoutMs = 15_000, maxBytes = 5_000_000, userAgent = USER_AGENT }: LoadOptions,
   expected?: { type: RegExp; name: string },
 ): Promise<Download> {
   try {
-    const response = await request(url, accept, timeoutMs);
+    const response = await request(url, accept, timeoutMs, userAgent);
     const type = response.headers.get("content-type") ?? "";
     if (!response.ok) {
       await response.body?.cancel();

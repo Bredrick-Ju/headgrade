@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { LIMITS, runBatch } from "./batch.js";
 import { load, loadImage, loadMissingPage, loadSiteFile, LoadError } from "./fetch.js";
+import { probeFirewall } from "./firewall.js";
 import { markdown } from "./markdown.js";
 import { parsePage } from "./parse.js";
 import { firstMeta, preview } from "./preview.js";
 import { painter, report } from "./report.js";
 import { checkBasics } from "./rules/basics.js";
 import { checkCrawlers, checkSoft404 } from "./rules/crawlers.js";
+import { checkFirewall } from "./rules/firewall.js";
 import { checkSocial } from "./rules/social.js";
 import { checkStructured } from "./rules/structured.js";
 import { score } from "./score.js";
@@ -28,6 +30,9 @@ Options
   --min-score N  Exit with code 1 if the score is below N (0 to 100)
   --timeout N    Stop each request after N seconds (default 15, up to 3600)
   --soft-404     Request a random address to see if missing pages return 404
+  --check-firewall
+                 Also request the page using AI crawlers' names, to see if a
+                 firewall may block them. Use it on sites you own or manage
   --batch        Check pages from standard input, without using the network
   -h, --help     Show this help
   -v, --version  Show the version
@@ -80,6 +85,7 @@ async function main(): Promise<number> {
         "min-score": { type: "string" },
         timeout: { type: "string" },
         "soft-404": { type: "boolean" },
+        "check-firewall": { type: "boolean" },
         batch: { type: "boolean" },
       },
     });
@@ -101,6 +107,7 @@ async function main(): Promise<number> {
         values.json ||
         values.markdown ||
         values["soft-404"] ||
+        values["check-firewall"] ||
         values["min-score"] !== undefined ||
         values.timeout !== undefined
       ) {
@@ -149,6 +156,10 @@ async function main(): Promise<number> {
       process.stderr.write("headgrade: --soft-404 needs a URL, not a file\n");
       return 2;
     }
+    if (values["check-firewall"] && !url) {
+      process.stderr.write("headgrade: --check-firewall needs a URL, not a file\n");
+      return 2;
+    }
     const page = parsePage(source.html);
     const [image, crawlers, soft404] = await Promise.all([
       previewImage(page, source, loadOptions),
@@ -157,7 +168,12 @@ async function main(): Promise<number> {
         ? Promise.all([
             loadSiteFile("robots.txt", url, loadOptions),
             loadSiteFile("llms.txt", url, loadOptions),
-          ]).then(([robots, llms]) => checkCrawlers(url, robots, llms))
+          ]).then(async ([robots, llms]) => [
+            ...checkCrawlers(url, robots, llms),
+            ...(values["check-firewall"]
+              ? [checkFirewall(await probeFirewall({ ...source, url }, robots, loadOptions))]
+              : []),
+          ])
         : [],
       url && values["soft-404"]
         ? loadMissingPage(url, loadOptions).then((missing) => [checkSoft404(missing)])

@@ -15,7 +15,7 @@ npx headgrade https://example.com
 
 Free for noncommercial use. [Commercial use](COMMERCIAL.md) needs a paid license.
 
-You need Node 20.19 or newer. Nothing is sent anywhere except requests to the page you check, its preview image, and its site's robots.txt and llms.txt. `--soft-404` adds one request to a random address on the site.
+You need Node 20.19 or newer. Nothing is sent anywhere except requests to the page you check, its preview image, and its site's robots.txt and llms.txt. `--soft-404` adds one request to a random address on the site. `--check-firewall` requests the page several more times.
 
 ## Usage
 
@@ -34,6 +34,7 @@ headgrade --min-score 80 https://example.com
 | `--min-score N` | Exit with code 1 if the score is below N |
 | `--timeout N` | Stop each request after N seconds (default 15, up to 3600) |
 | `--soft-404` | Request one random address on the site to [see if missing pages return 404](#soft-404s). Needs a URL. |
+| `--check-firewall` | Request the page using AI crawlers' names, to [see if a firewall may block them](#firewall-check). Needs a URL. |
 | `--batch` | Check pages from standard input, [without using the network](#batch-mode) |
 
 Exit code 2 means the page could not be loaded or the command was wrong.
@@ -124,6 +125,8 @@ Headgrade shows the destination of [meta refresh redirects](https://developers.g
 
 Headgrade reports a possible app shell when it finds a JavaScript script, an empty app container such as `#app` or `#root`, and at most ten readable words. This check does not affect the score. [Google's JavaScript SEO guide](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics)
 
+Headgrade reports [hidden text](https://developers.google.com/search/docs/essentials/spam-policies#hidden-text-and-links) that reads like an instruction to an AI tool, such as "ignore previous instructions", with the element and line number. It may come from a hacked site, a plugin or a comment. This check does not affect the score, and `--problems` does not show it. It looks for common English phrases in text hidden by the `hidden` attribute or an inline style, such as `display:none`. It does not read stylesheets, and it skips common screen reader classes, such as `sr-only`.
+
 ## Soft 404s
 
 Some sites answer "OK" for pages that do not exist. Search engines call these [soft 404s](https://developers.google.com/search/docs/crawling-indexing/troubleshoot-crawling-errors#soft-404-errors). With `--soft-404`, Headgrade requests one random address on the site, follows any redirects, and looks at the final answer:
@@ -148,7 +151,26 @@ Headgrade reports which AI crawlers robots.txt allows. This never affects the sc
 
 Google-Extended also covers some uses of your content in Gemini answers. It does not affect Google Search.
 
-Only robots.txt is read. A firewall or CDN can still block a crawler that robots.txt allows. Crawler checks are skipped for local files.
+Headgrade also shows whether robots.txt has the draft AI training signal, a `User-agent: __usage_ai-training` group, and whether it allows or opposes AI training on the page. A `User-agent: *` group does not count. The signal states a preference and does not block crawlers. It is an early [IETF draft](https://datatracker.ietf.org/doc/draft-kelley-aipref-training-preference-signal/) and may change. Google [aims to support a shared control in 2027](https://developers.google.com/search/blog/2026/10/ai-training-control).
+
+By default, only robots.txt is read. A firewall or CDN can still block a crawler that robots.txt allows. Crawler checks are skipped for local files.
+
+### Firewall check
+
+With `--check-firewall`, Headgrade requests the page again using the name of each crawler in the table that robots.txt allows, and compares the answers with a normal request. Google-Extended is left out because it has no user agent of its own.
+
+Use it on sites you own or manage. It sends up to 26 extra requests, one at a time with a short pause, and they can appear in the site's logs as AI crawlers.
+
+| Answer to a crawler's name | Result |
+|---|---|
+| The normal page | No block seen |
+| HTTP 401 or 403, each time it is repeated | May be blocked |
+| A much shorter page with another title, each time it is repeated | May get a challenge page |
+| Another error, or no answer | Inconclusive |
+
+If the answers change when repeated, or the site answers HTTP 429, the whole check is inconclusive.
+
+The result is never certain. Headgrade copies only a crawler's name, and some firewalls also check its IP address. The real crawler may get in when this test is refused, or be blocked when this test is not. This check does not affect the score, and `--problems` does not show it. User agents: [OpenAI](https://developers.openai.com/api/docs/bots), [Perplexity](https://docs.perplexity.ai/docs/resources/perplexity-crawlers). Anthropic publishes [its crawlers' names](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler) but not the full text, so Headgrade uses a simple one.
 
 ## Development
 

@@ -87,3 +87,48 @@ test("AI user-request agents are shown as info", () => {
   assert.match(found.get("ai-user")!.message, /blocked: ChatGPT-User/);
   assert.match(found.get("ai-user")!.message, /when a user asks/);
 });
+
+const NOT_SET = /^Draft AI training signal .* is not set$/;
+const OPPOSED = /^Draft AI training signal .* asks not to use this page for AI training$/;
+const ALLOWED = /^Draft AI training signal .* allows AI training on this page$/;
+const signals: [string, RegExp, string, string?][] = [
+  ["empty file", NOT_SET, ""],
+  ["* group does not count", NOT_SET, "User-agent: *\nDisallow: /"],
+  ["a crawler's own rules do not count", NOT_SET, "User-agent: GPTBot\nDisallow: /"],
+  ["a longer name does not count", NOT_SET, "User-agent: __usage_ai-training-x\nDisallow: /"],
+  ["a comment does not count", NOT_SET, "# User-agent: __usage_ai-training\nDisallow: /"],
+  ["disallowed", OPPOSED, "User-agent: __usage_ai-training\nDisallow: /"],
+  ["name ignores case", OPPOSED, "User-Agent: __USAGE_AI-Training\nDisallow: /"],
+  ["group shared with a crawler", OPPOSED, "User-agent: GPTBot\nUser-agent: __usage_ai-training\nDisallow: /"],
+  ["allowed", ALLOWED, "User-agent: __usage_ai-training\nAllow: /"],
+  ["empty disallow", ALLOWED, "User-agent: __usage_ai-training\nDisallow:"],
+  ["replaces the * group", ALLOWED, "User-agent: *\nDisallow: /\n\nUser-agent: __usage_ai-training\nAllow: /"],
+  ["allowed path", ALLOWED, "User-agent: __usage_ai-training\nDisallow: /\nAllow: /press-kit/", "/press-kit/logo"],
+  ["path outside the allowed one", OPPOSED, "User-agent: __usage_ai-training\nDisallow: /\nAllow: /press-kit/", "/blog"],
+];
+for (const [name, expected, text, path = "/"] of signals) {
+  test(`AI training signal: ${name}`, () => {
+    const url = new URL(path, "https://example.com").href;
+    const finding = checkCrawlers(url, { state: "found", text }, missing).find(
+      (f) => f.id === "ai-training-signal",
+    );
+    assert.match(finding!.message, expected);
+    assert.equal(finding!.status, "info");
+    assert.equal(finding!.weight, 0);
+  });
+}
+
+test("AI training signal does not change the crawler results", () => {
+  const found = check({
+    state: "found",
+    text: "User-agent: __usage_ai-training\nDisallow: /",
+  });
+  assert.equal(found.get("googlebot")?.status, "pass");
+  assert.doesNotMatch(found.get("ai-training")!.message, /blocked/);
+});
+
+test("AI training signal is not set without robots.txt and skipped when it is unreadable", () => {
+  assert.match(check(missing).get("ai-training-signal")!.message, NOT_SET);
+  const down = check({ state: "unavailable", reason: "HTTP 503" });
+  assert.equal(down.has("ai-training-signal"), false);
+});
