@@ -54,6 +54,19 @@ export type ImageResult =
   | { state: "failed"; reason: string }
   | { state: "skipped" };
 
+/** How a site answered requests that used AI crawlers' names. */
+export type FirewallResult =
+  | {
+      state: "checked";
+      same: string[];
+      refused: string[];
+      /** Answered with a page unlike the normal one, such as a challenge. */
+      different: string[];
+      unclear: string[];
+    }
+  | { state: "inconclusive"; reason: string }
+  | { state: "skipped"; reason: string };
+
 /** A text file at the site root, such as robots.txt. */
 export type SiteFile =
   | { state: "found"; text: string }
