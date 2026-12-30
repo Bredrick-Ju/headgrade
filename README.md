@@ -123,6 +123,8 @@ Headgrade shows the destination of [meta refresh redirects](https://developers.g
 
 Headgrade reports a possible app shell when it finds a JavaScript script, an empty app container such as `#app` or `#root`, and at most ten readable words. This check does not affect the score. [Google's JavaScript SEO guide](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics)
 
+Headgrade reports [hidden text](https://developers.google.com/search/docs/essentials/spam-policies#hidden-text-and-links) that reads like an instruction to an AI tool, such as "ignore previous instructions", with the element and line number. It may come from a hacked site, a plugin or a comment. This check does not affect the score, and `--problems` does not show it. It looks for common English phrases in text hidden by the `hidden` attribute or an inline style, such as `display:none`. It does not read stylesheets, and it skips common screen reader classes, such as `sr-only`.
+
 ## AI crawlers
 
 Headgrade reports which AI crawlers robots.txt allows. This never affects the score, because blocking them is a choice.
