@@ -124,6 +124,8 @@ Headgrade shows the destination of [meta refresh redirects](https://developers.g
 
 Headgrade reports a possible app shell when it finds a JavaScript script, an empty app container such as `#app` or `#root`, and at most ten readable words. This check does not affect the score. [Google's JavaScript SEO guide](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics)
 
+Headgrade reports [hidden text](https://developers.google.com/search/docs/essentials/spam-policies#hidden-text-and-links) that reads like an instruction to an AI tool, such as "ignore previous instructions", with the element and line number. It may come from a hacked site, a plugin or a comment. This check does not affect the score, and `--problems` does not show it. It looks for common English phrases in text hidden by the `hidden` attribute or an inline style, such as `display:none`. It does not read stylesheets, and it skips common screen reader classes, such as `sr-only`.
+
 ## AI crawlers
 
 Headgrade reports which AI crawlers robots.txt allows. This never affects the score, because blocking them is a choice.
@@ -135,6 +137,8 @@ Headgrade reports which AI crawlers robots.txt allows. This never affects the sc
 | AI user requests | ChatGPT-User, Claude-User, Perplexity-User | [OpenAI](https://developers.openai.com/api/docs/bots), [Anthropic](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler), [Perplexity](https://docs.perplexity.ai/docs/resources/perplexity-crawlers) |
 
 Google-Extended also covers some uses of your content in Gemini answers. It does not affect Google Search.
+
+Headgrade also shows whether robots.txt has the draft AI training signal, a `User-agent: __usage_ai-training` group, and whether it allows or opposes AI training on the page. A `User-agent: *` group does not count. The signal states a preference and does not block crawlers. It is an early [IETF draft](https://datatracker.ietf.org/doc/draft-kelley-aipref-training-preference-signal/) and may change. Google [aims to support a shared control in 2027](https://developers.google.com/search/blog/2026/10/ai-training-control).
 
 By default, only robots.txt is read. A firewall or CDN can still block a crawler that robots.txt allows. Crawler checks are skipped for local files.
 

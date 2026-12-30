@@ -1,5 +1,5 @@
 import { Parser } from "htmlparser2";
-import type { Page } from "./types.js";
+import type { HiddenText, Page } from "./types.js";
 
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
 const nonContent = new Set(["head", "title", "script", "style", "template", "svg", "noscript"]);
@@ -10,6 +10,16 @@ const blocks = new Set([
 const mounts = new Set(["app", "root", "__next", "__nuxt"]);
 const wordSegments = new Intl.Segmenter(undefined, { granularity: "word" });
 const TEXT_LIMIT = 4096;
+const hidingStyle =
+  /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|(?:opacity|font-size)\s*:\s*0(?:\.0+)?(?:px|pt|r?em|%)?)\s*(?:!\s*important\s*)?(?:;|$)/i;
+// Class names that hide labels meant for screen readers.
+const screenReader = /(?:^|\s)(?:sr-only|visually-?hidden|screen-reader-text)(?:\s|$)/i;
+
+function hides(name: string, attrs: Record<string, string>): boolean {
+  // Some sites hide the whole page until a script has run.
+  if (name === "html" || name === "body" || nonContent.has(name)) return false;
+  return Object.hasOwn(attrs, "hidden") || hidingStyle.test(attrs.style ?? "");
+}
 
 export function parsePage(html: string): Page {
   const page: Page = {
@@ -23,6 +33,7 @@ export function parsePage(html: string): Page {
     appleTouchIcons: [],
     h1s: [],
     jsonLd: [],
+    hiddenTexts: [],
   };
   const hiddenStack: boolean[] = [];
   let bodyText = "";
@@ -36,6 +47,19 @@ export function parsePage(html: string): Page {
   let title: string | undefined;
   let h1: string | undefined;
   let jsonLd: string | undefined;
+  let concealed: (HiddenText & { depth: number }) | undefined;
+  // Depth of an element whose text is left out of the hidden text.
+  let skipDepth: number | undefined;
+  let line = 1;
+  let lineIndex = 0;
+  // Counts on from the last call, so many hidden elements stay fast.
+  const lineAt = (index: number) => {
+    for (let at = html.indexOf("\n", lineIndex); at >= 0 && at < index; at = html.indexOf("\n", lineIndex)) {
+      line++;
+      lineIndex = at + 1;
+    }
+    return line;
+  };
 
   const parser = new Parser(
     {
@@ -48,6 +72,18 @@ export function parsePage(html: string): Page {
             mountDepth = hiddenStack.length;
           }
           if (blocks.has(name) && bodyText.length <= TEXT_LIMIT) bodyText += " ";
+        }
+        if (!concealed && templateDepth === 0 && hides(name, attrs)) {
+          concealed = {
+            element: name,
+            line: lineAt(parser.startIndex),
+            text: "",
+            depth: hiddenStack.length,
+          };
+        }
+        if (concealed) {
+          if (ignoreText || screenReader.test(attrs.class ?? "")) skipDepth ??= hiddenStack.length;
+          if (blocks.has(name)) concealed.text += " ";
         }
         hiddenStack.push(hidden || ignoreText);
         if (name === "noscript") noscriptDepth++;
@@ -112,6 +148,7 @@ export function parsePage(html: string): Page {
       ontext(text) {
         if (templateDepth > 0) return;
         if (inlineScript && text.trim()) hasScript = true;
+        if (concealed && skipDepth === undefined) concealed.text += text;
         if (!hiddenStack.at(-1)) {
           if (text.trim()) mountDepth = undefined;
           if (bodyText.length <= TEXT_LIMIT) bodyText += text.slice(0, TEXT_LIMIT + 1 - bodyText.length);
@@ -123,6 +160,13 @@ export function parsePage(html: string): Page {
       onclosetag(name) {
         if (name === "noscript") noscriptDepth = Math.max(0, noscriptDepth - 1);
         const hidden = hiddenStack.pop();
+        if (concealed && blocks.has(name)) concealed.text += " ";
+        if (skipDepth === hiddenStack.length) skipDepth = undefined;
+        if (concealed?.depth === hiddenStack.length) {
+          const { element, line, text } = concealed;
+          if (text.trim()) page.hiddenTexts.push({ element, line, text: clean(text) });
+          concealed = undefined;
+        }
         if (mountDepth === hiddenStack.length) {
           emptyMount = true;
           mountDepth = undefined;

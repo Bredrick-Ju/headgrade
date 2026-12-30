@@ -1,10 +1,13 @@
-import { isAllowed, parseRobots } from "../robots.js";
+import { isAllowed, parseRobots, type Robots } from "../robots.js";
 import type { Finding, SiteFile } from "../types.js";
 
 // Purposes are from each company's own crawler documentation.
 const SEARCH = ["OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"];
 const TRAINING = ["GPTBot", "ClaudeBot", "Google-Extended"];
 const USER = ["ChatGPT-User", "Claude-User", "Perplexity-User"];
+// From an IETF draft, so the name and meaning may change:
+// https://datatracker.ietf.org/doc/draft-kelley-aipref-training-preference-signal/
+const TRAINING_SIGNAL = "__usage_ai-training";
 
 function access(label: string, crawlers: string[], allowed: (name: string) => boolean) {
   const yes = crawlers.filter(allowed);
@@ -14,6 +17,18 @@ function access(label: string, crawlers: string[], allowed: (name: string) => bo
     no.length > 0 && `blocked: ${no.join(", ")}`,
   ].filter(Boolean);
   return { message: `${label} ${parts.join("; ")}`, blocked: no.length > 0 };
+}
+
+function trainingSignal(robots: Robots, url: string): { message: string; fix?: string } {
+  const label = `Draft AI training signal (${TRAINING_SIGNAL})`;
+  // The draft says a * group does not count, so do not let isAllowed fall back to it.
+  if (!robots.has(TRAINING_SIGNAL)) return { message: `${label} is not set` };
+  return isAllowed(robots, TRAINING_SIGNAL, url)
+    ? { message: `${label} allows AI training on this page` }
+    : {
+        message: `${label} asks not to use this page for AI training`,
+        fix: "Your choice. This states a preference and does not block any crawler.",
+      };
 }
 
 export function checkCrawlers(
@@ -65,6 +80,7 @@ export function checkCrawlers(
         fix: "Your choice. This is separate from AI search.",
       }),
     });
+    findings.push({ ...info, id: "ai-training-signal", ...trainingSignal(robots, url) });
     const user = access("AI user requests", USER, allowed);
     findings.push({
       ...info,

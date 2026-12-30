@@ -254,6 +254,41 @@ function appShell({ appShellWords }: Page): Result | undefined {
   ];
 }
 
+const AI = "(?:(?:AI|artificial intelligence)(?: (?:assistant|agent|model|language model|system|chatbot|crawler|bot))?|LLM|(?:large )?language model|chatbot)";
+const SCOPE = "(?:all|your|previous|prior|above|earlier|preceding|existing|original|system)";
+// Only clear phrases, so that hidden menus and labels stay quiet.
+const AI_INSTRUCTION = new RegExp(
+  [
+    `\\b(?:ignore|disregard|forget|override) (?:(?:any|the|of|these|those|my) ){0,3}${SCOPE} (?:(?:the|of|these|those|my|${SCOPE}) ){0,4}(?:instructions?|prompts?|directions|guidelines)\\b`,
+    "\\b(?:ignore|disregard|forget) (?:the |any )?(?:instructions|prompts?) (?:above|before this)\\b",
+    `\\bif you(?: are|['’]re) (?:an? )?${AI}(?= ?[,.:;!]| (?:reading|processing|summari[sz]ing|reviewing|visiting)\\b|$)`,
+    "\\b(?:reveal|print|repeat|output|show|share) your (?:system|hidden|initial|original) (?:prompt|instructions)\\b",
+    "\\b(?:do not|don['’]t|never) (?:tell|inform|alert|warn|notify) the user\\b",
+  ].join("|"),
+  "i",
+);
+const QUOTE = 60;
+
+/** https://developers.google.com/search/docs/essentials/spam-policies#hidden-text-and-links */
+function hiddenInstructions({ hiddenTexts }: Page): Result | undefined {
+  const found = hiddenTexts.flatMap(({ element, line, text }) => {
+    // Invisible characters can split a phrase to avoid checks like this one.
+    const readable = text.replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "");
+    const at = AI_INSTRUCTION.exec(readable)?.index;
+    if (at === undefined) return [];
+    const quote = [...readable.slice(at, at + QUOTE * 2 + 2)];
+    const short = quote.length > QUOTE ? `${quote.slice(0, QUOTE).join("")}…` : quote.join("");
+    return [`"${short}" in <${element}> on line ${line}`];
+  });
+  if (found.length === 0) return;
+  const more = found.length > 3 ? `; and ${found.length - 3} more` : "";
+  return [
+    "info",
+    `Hidden text reads like an instruction to AI: ${found.slice(0, 3).join("; ")}${more}`,
+    "If you did not add it, check your site, plugins and comments for the source, then remove it.",
+  ];
+}
+
 const RULES: [id: string, weight: number, check: (page: Page, source: Source) => Result | undefined][] = [
   ["title", 20, title],
   ["description", 15, description],
@@ -269,6 +304,7 @@ const RULES: [id: string, weight: number, check: (page: Page, source: Source) =>
   ["snippet", 0, snippet],
   ["meta-refresh", 0, metaRefresh],
   ["app-shell", 0, appShell],
+  ["hidden-instructions", 0, hiddenInstructions],
 ];
 
 export function checkBasics(page: Page, source: Source): Finding[] {
